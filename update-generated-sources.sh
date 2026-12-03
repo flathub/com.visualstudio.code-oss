@@ -46,9 +46,12 @@ fi
 python3 -m flatpak_node_generator \
     --electron-node-headers \
     --electron-ffmpeg=archive \
+    --no-playwright-browsers \
+    --pnpm-store-version v11 \
+    --node-sdk-extension org.freedesktop.Sdk.Extension.node24//26.08 \
     --recursive \
     --output "$MANIFEST_DIR/$GENERATED_SOURCES" \
-    yarn "$CLONE_DIR/yarn.lock"
+    pnpm "$CLONE_DIR/pnpm-lock.yaml"
 
 if ! git -C "$MANIFEST_DIR" diff --exit-code -- "$GENERATED_SOURCES" >> /dev/null; then
     git -C "$MANIFEST_DIR" add "$GENERATED_SOURCES"
