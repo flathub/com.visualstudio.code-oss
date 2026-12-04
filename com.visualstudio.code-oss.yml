@@ -1,40 +1,61 @@
 id: com.visualstudio.code-oss
 sdk: org.freedesktop.Sdk
 runtime: org.freedesktop.Sdk
-runtime-version: '22.08'
+runtime-version: '26.08'
 finish-args:
-  - --share=ipc
-  - --socket=x11
-  - --socket=wayland
-  - --device=dri
-  - --allow=devel
-  - --socket=pulseaudio
   - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
   - --socket=ssh-auth
-  - --talk-name=org.freedesktop.secrets # doesn't work well with secrets portal
+  # For the develop made to the hardware.
+  - --device=all
+  - --allow=devel
+  - --persist=.vscode-oss
+  - --persist=.vscode-oss-shared
+  - --env=NPM_CONFIG_GLOBALCONFIG=/app/etc/npmrc
+  - --env=LD_LIBRARY_PATH=/app/lib
+  # required to fix cursor scaling on wayland
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
+  - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.kwalletd5
+  - --talk-name=org.kde.kwalletd6
+  # To be able to use the command on the main host.
   - --talk-name=org.freedesktop.Flatpak
-  - --filesystem=host
+  - --talk-name=com.canonical.AppMenu.Registrar
 command: code-oss
 rename-desktop-file: code-oss.desktop
-rename-appdata-file: code-oss.appdata.xml
 rename-icon: code-oss
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.node16
+  - org.freedesktop.Sdk.Extension.node24
 build-options:
-  append-path: /usr/lib/sdk/node16/bin
+  append-path: /usr/lib/sdk/node24/bin
 separate-locales: false
 add-extensions:
   com.visualstudio.code.tool:
     directory: tools
     subdirectories: true
-    version: '22.08'
+    version: '26.08'
     add-ld-path: lib
     no-autodownload: true
 modules:
-
-  - shared-modules/libsecret/libsecret.json
-
+  - name: pybind11
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=${FLATPAK_DEST} --no-deps --no-index *.whl
+    cleanup:
+      - '*'
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/33/fd/8762f7ee3e4e4be6d1d846cffb4916dd9bb02b2f800d3603718a0efe494c/pybind11-3.1.0-py3-none-any.whl
+        sha256: b8488090f8acffbcb6b5d6a85571a6827a0a2981ffb75e5a0b27b87c4a6b7dd0
+        x-checker-data:
+          type: pypi
+          name: pybind11
+          packagetype: bdist_wheel
   - name: Pillow
     buildsystem: simple
     build-commands:
@@ -44,19 +65,48 @@ modules:
       - '*'
     sources:
       - type: archive
-        url: https://files.pythonhosted.org/packages/bc/07/830784e061fb94d67649f3e438ff63cfb902dec6d48ac75aeaaac7c7c30e/Pillow-9.4.0.tar.gz
-        sha256: a1c2d7780448eb93fbcc3789bf3916aa5720d942e37945f4056680317f1cd23e
+        url: https://files.pythonhosted.org/packages/5a/b0/cace85a1b0c9775a9f8f5d5423c8261c858760e2466c79b2dd184638b056/pillow-12.0.0.tar.gz
+        sha256: 87d4f8125c9988bfbed67af47dd7a953e2fc7b0cc1e7800ec6d2080d490bb353
         x-checker-data:
           type: pypi
           name: Pillow
-
+  - name: pnpm
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 "$(find . -type f -name pnpm -print -quit)" /app/bin/pnpm
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://github.com/pnpm/pnpm/releases/download/v12.16.0/pnpm-linux-arm64.tar.gz
+        sha256: be414eee035c3cc4f0a8fe20cbfc44b7fae9e4545aec6f45565a24789aebca93
+        strip-components: 0
+        only-arches:
+          - aarch64
+      - type: archive
+        url: https://github.com/pnpm/pnpm/releases/download/v12.16.0/pnpm-linux-x64.tar.gz
+        sha256: 4492070f381f5cc42b977b968d8d72b970ffd17bef2523c229170b2cd4ece44a
+        strip-components: 0
+        only-arches:
+          - x86_64
   - name: vscode
     build-options:
       env:
         TMPDIR: /run/build/vscode/flatpak-node/tmp
         XDG_CACHE_HOME: /run/build/vscode/flatpak-node/cache
         DEBUG: electron-rebuild,electron-builder
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        FOUNDRY_LOCAL_SKIP_INSTALL: '1'
         VSCODE_QUALITY: stable
+        npm_config_node_gyp: /usr/lib/sdk/node24/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js
+        npm_package_config_node_gyp_devdir: /run/build/vscode/flatpak-node/cache/node-gyp
+        pnpm_config_offline: 'true'
+        pnpm_config_store_dir: /run/build/vscode/flatpak-node/pnpm-store
+        pnpm_config_frozen_lockfile: 'true'
+        pnpm_config_trust_lockfile: 'true'
+        pnpm_config_fetch_retries: '0'
+        npm_config_offline: 'true'
+        npm_config_fetch_retries: '0'
         # NOTE Looks like node builds with openssl3 won't work without this option
         NODE_OPTIONS: --openssl-legacy-provider
       arch:
@@ -71,7 +121,6 @@ modules:
         set -e
         mv product.json product.orig.json
         jq \
-        --argfile vscodium_product ../vscodium/product.json \
         '
           .quality="'"${VSCODE_QUALITY}"'" |
           .commit="'"$(git rev-parse HEAD)"'" |
@@ -79,25 +128,33 @@ modules:
           .extensionsGallery.serviceUrl="https://open-vsx.org/vscode/gallery" |
           .extensionsGallery.itemUrl="https://open-vsx.org/vscode/item" |
           .linkProtectionTrustedDomains=["https://open-vsx.org"] |
-          .extensionEnabledApiProposals=$vscodium_product["extensionEnabledApiProposals"] |
           .builtInExtensions=[]
         ' < product.orig.json > product.json
         rm product.orig.json
+      - sed -i '/^[[:space:]]*prepareCopilotRipgrepShimTask(platform, arch, destinationFolderName)$/d' build/gulpfile.vscode.ts
+      - sed -i '/^[[:space:]]*compileCopilotExtensionBuildTask,$/d' build/gulpfile.vscode.ts
+      # Disable Node.js compile cache generation inside the build sandbox
+      - sed -i "/return platform === 'darwin' ? arch === 'arm64'/c\    return false;" build/lib/nodeCompileCache.ts
+      - grep -A 5 'export function shouldGenerateNodeCompileCache' build/lib/nodeCompileCache.ts
       # Build
-      - yarn --frozen-lockfile
-      - yarn postinstall
-      - yarn run gulp vscode-linux-$earch-min
+      - node "$npm_config_node_gyp" install --target=43.8.13 --tarball=/run/build/vscode/flatpak-node/node-v43.8.13-headers.tar.gz --devdir=/run/build/vscode/flatpak-node/cache/node-gyp --dist-url=https://electronjs.org/headers
+      - pnpm install --offline --frozen-lockfile --trust-lockfile --store-dir=/run/build/vscode/flatpak-node/pnpm-store
+      - set -e; for module in @vscode/sqlite3 @vscode/spdlog native-keymap; do (cd "node_modules/$module"; export npm_config_runtime=electron; export npm_config_target=43.8.13; export npm_config_arch="$earch"; export npm_config_build_from_source=true; export npm_config_disturl=https://electronjs.org/headers; export npm_config_nodedir=/run/build/vscode/flatpak-node/cache/node-gyp/43.8.13; node "$npm_config_node_gyp" rebuild --release); done
+      - set -e; electron_version=43.8.13; electron_url="https://github.com/electron/electron/releases/download/v${electron_version}"; cache_hash=$(printf '%s' "$electron_url" | sha256sum | cut -d' ' -f1); cache_dir="$XDG_CACHE_HOME/electron/$cache_hash"; mkdir -p "$cache_dir"; cp /run/build/vscode/flatpak-node/electron/*.zip "$cache_dir/"; cp build/checksums/electron.txt "$cache_dir/SHASUMS256.txt"
+      - pnpm run gulp vscode-linux-$earch-min
       # Install
       - cp -a ../VSCode-linux-$earch /app/main
     post-install:
       - ../install-data.py . /app/share
+      - rm -f /app/share/appdata/code-oss.appdata.xml /app/share/metainfo/code-oss.appdata.xml
+      - install -Dm644 ../com.visualstudio.code-oss.metainfo.xml /app/share/metainfo/com.visualstudio.code-oss.metainfo.xml
       - mkdir -p /app/tools
     subdir: main
     sources:
       - type: git
         url: https://github.com/microsoft/vscode.git
-        tag: 1.74.3
-        commit: 97dec172d3256f8ca4bfb2143f3f76b503ca0534
+        tag: 1.149.0
+        commit: fd90a6deb021003d28f232fd2199a70348aa3d28
         dest: main
         x-checker-data:
           type: json
@@ -106,68 +163,75 @@ modules:
           version-query: $tag
           timestamp-query: .published_at
           is-main-source: true
-
       - type: patch
         paths:
-          - patches/ipc-sockets-paths-flatpak.patch
           - patches/vscodium-custom-gallery.patch
         dest: main
-
-      - type: file
-        url: https://github.com/VSCodium/vscodium/raw/1.74.3.23010/product.json
-        sha256: 1dec09142eeb4116c1dc6ab70feb364bd315d22c6099eb94badcd711c9b59257
-        dest: vscodium
-        x-checker-data:
-          type: json
-          parent-id: vscode-git-0
-          version-data-url: >-
-            "https://api.github.com/repos/VSCodium/vscodium/git/refs/tags/\($parent.new.tag//$parent.current.tag)"
-          version-query: last | .ref | sub("^refs/tags/"; "")
-          url-query: '"https://github.com/VSCodium/vscodium/raw/\($version)/product.json"'
-
-      - type: inline
-        contents: |
-          yarn-offline-mirror /run/build/vscode/flatpak-node/yarn-mirror
-          --install.offline true
-          --run.offline true
-        dest-filename: .yarnrc
-
       - generated-sources.json
-
+      - type: file
+        url: https://electronjs.org/headers/v43.8.13/node-v43.8.13-headers.tar.gz
+        sha256: 83e77de031dad39c023a8b50149b9382b43daf20ecfaa291a8cbcd02ea34ae1c
+        dest: flatpak-node
+      - type: file
+        url: https://github.com/electron/electron/releases/download/v43.8.13/electron.d.ts
+        sha256: d432fd5690a053c8e0d82f528974d0db6dbe38eeb867fdf956acb8e701b117b4
+        dest: main/.build/typings
+      - type: file
+        url: https://github.com/electron/electron/releases/download/v43.8.13/electron-v43.8.13-linux-arm64.zip
+        sha256: 06480a3348efe145c02069b3469ff93f295802bd0a714a341ee67039091bf810
+        dest: flatpak-node/electron
+        only-arches:
+          - aarch64
+      - type: file
+        url: https://github.com/electron/electron/releases/download/v43.8.13/electron-v43.8.13-linux-x64.zip
+        sha256: eeffe4c07910744a3548adf718e54a8275c067c66d734901788967466830ad11
+        dest: flatpak-node/electron
+        only-arches:
+          - x86_64
+      - type: file
+        url: https://github.com/electron/electron/releases/download/v43.8.13/ffmpeg-v43.8.13-linux-arm64.zip
+        sha256: 24f104551094242a5052a56565891bf859db260008b61c825e2529e9acd67571
+        dest: flatpak-node/electron
+        only-arches:
+          - aarch64
+      - type: file
+        url: https://github.com/electron/electron/releases/download/v43.8.13/ffmpeg-v43.8.13-linux-x64.zip
+        sha256: 70b3a48bdd01500837d8e22657f656ba53a7e4a29805cc237e975c0ebb339297
+        dest: flatpak-node/electron
+        only-arches:
+          - x86_64
       - type: file
         path: install-data.py
+      - type: file
+        path: com.visualstudio.code-oss.metainfo.xml
 
   - name: zypak
     sources:
       - type: git
         url: https://github.com/refi64/zypak.git
-        tag: v2022.04
-        commit: 55a60d110301e8dd37b631503c3524ab7baaf7aa
+        tag: v2025.09
+        commit: 693a71c5ffa80ec9c9ce2ae03b1ccc493c698e53
         x-checker-data:
           type: git
-
   - name: wrapper
     buildsystem: meson
     config-opts:
       - -Deditor_binary=/app/main/code-oss
       - >-
         -Deditor_args=[
-        '/app/main/resources/app/out/cli.js',
-        '--ms-enable-electron-run-as-node',
         '--extensions-dir', '$XDG_DATA_HOME/vscode/extensions',
         '--disable-crash-reporter'
         ]
       - -Dprogram_name=code-oss
       - -Deditor_title=Visual Studio Code Open Source
-      - -Dzypak=enabled
-      - >-
-        -Denvs=[
-        "ELECTRON_RUN_AS_NODE=1"
-        ]
-      - >-
-        -Denvs_inner=[
-        "ZYPAK_SPAWN_LATEST_ON_REEXEC=0"
-        ]
+      - -Dflatpak_id=com.visualstudio.code-oss
+      - -Dsdk_version=26.08
+    post-install:
+      - sed -i 's|exec "/app/main/code-oss"|exec /app/bin/zypak-wrapper "/app/main/code-oss"|' /app/bin/code-oss
+      - grep -F 'exec /app/bin/zypak-wrapper' /app/bin/code-oss
     sources:
-      - type: dir
-        path: wrapper
+      - type: git
+        url: https://github.com/flathub-infra/ide-flatpak-wrapper.git
+        commit: a9d22d1b36fc8bb814c77d70957715bbc5840f83
+        x-checker-data:
+          type: git
