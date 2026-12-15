@@ -73,14 +73,14 @@ modules:
       - '*'
     sources:
       - type: archive
-        url: https://github.com/pnpm/pnpm/releases/download/v12.16.0/pnpm-linux-arm64.tar.gz
-        sha256: be414eee035c3cc4f0a8fe20cbfc44b7fae9e4545aec6f45565a24789aebca93
+        url: https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm-linux-arm64.tar.gz
+        sha256: 321767eb7939c3d09577fed77d1c0c1b0802b690000f301382ea0b9297e01c2e
         strip-components: 0
         only-arches:
           - aarch64
       - type: archive
-        url: https://github.com/pnpm/pnpm/releases/download/v12.16.0/pnpm-linux-x64.tar.gz
-        sha256: 4492070f381f5cc42b977b968d8d72b970ffd17bef2523c229170b2cd4ece44a
+        url: https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm-linux-x64.tar.gz
+        sha256: 1b27412c9d86763b5722a6e563c34f894e9ddcfa8f613d8778a476633b4e4402
         strip-components: 0
         only-arches:
           - x86_64
@@ -148,8 +148,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/microsoft/vscode.git
-        tag: 1.150.0
-        commit: c1c08d4bc39acf595a956a93846b9cd257d466af
+        tag: 1.151.0
+        commit: b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97
         dest: main
         x-checker-data:
           type: json
