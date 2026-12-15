@@ -228,5 +228,3 @@ modules:
       - type: git
         url: https://github.com/flathub-infra/ide-flatpak-wrapper.git
         commit: a9d22d1b36fc8bb814c77d70957715bbc5840f83
-        x-checker-data:
-          type: git
