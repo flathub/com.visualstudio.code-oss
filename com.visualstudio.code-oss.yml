@@ -148,8 +148,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/microsoft/vscode.git
-        tag: 1.150.0
-        commit: c1c08d4bc39acf595a956a93846b9cd257d466af
+        tag: 1.151.0
+        commit: b0a88f1ae0e77a6c2f8c67a67ff4f514ab307a97
         dest: main
         x-checker-data:
           type: json
